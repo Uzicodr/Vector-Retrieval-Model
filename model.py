@@ -9,6 +9,7 @@ with open('Stopword-List.txt', 'r') as f:
     for word in f:
         stopwords.append(word.strip().lower())
 
+#breaks document into clean words, stopwords and punctuation
 def tokenize(document):
     processed_tokens=[]
     tokens = nltk.word_tokenize(document)
@@ -25,10 +26,12 @@ def tokenize(document):
                 processed_tokens.append(part)
     return processed_tokens
 
+#reduces words to their base form
 def lemmatization(tokens):
     lemmatizer = WordNetLemmatizer()
     return [lemmatizer.lemmatize(word) for word in tokens]
 
+#loads all speeches in numeric order
 def load_documents():
     folder_path = "dataset/Trump Speechs"
     documents = []
@@ -41,7 +44,8 @@ def load_documents():
             filenames.append(file)
     return documents, filenames
 
-def preprocess_query(term):
+#cleans up the query the same way we cleaned the documents
+def preprocessquery(term):
     tokens = nltk.word_tokenize(term)
     processed = []
 
@@ -63,6 +67,7 @@ def preprocess_query(term):
 
     return lemmatization(processed)
 
+#how often does each word show up in each document
 def gettf(documents):
     tf_list = []
     for document in documents:
@@ -78,6 +83,7 @@ def gettf(documents):
     
     return tf_list
 
+# how many documents contain each word
 def getdf(documents):
     df = {}
     for document in documents:
@@ -90,12 +96,14 @@ def getdf(documents):
     
     return df
 
+#rare words get higher weight, smoothing improved my recall btw
 def getidf(df, N):
     idf = {}
     for term, doc_freq in df.items():
         idf[term] = math.log((N + 1) / (doc_freq + 1)) + 1
     return idf
 
+#puts it all together into tfidf vectors for every document
 def build_tfidf_vectors(documents):
     N = len(documents)
     
@@ -114,8 +122,9 @@ def build_tfidf_vectors(documents):
     
     return tfidf_vectors, vocabulary, df, idf
 
+#turns the query into the same vector space as the documents
 def create_query_vector(query_text, idf, vocabulary):
-    tokens = preprocess_query(query_text) if isinstance(query_text, str) else query_text
+    tokens = preprocessquery(query_text) if isinstance(query_text, str) else query_text
     if tokens is None:
         return {}
     
@@ -133,12 +142,13 @@ def create_query_vector(query_text, idf, vocabulary):
     
     return query_vector
 
+# a.b/(|a|*|b|)
 def cosine_similarity(vec1, vec2):
     if not vec1 or not vec2:
         return 0.0
 
     dotproduct = 0.0
-    if len(vec1) < len(vec2):
+    if len(vec1) < len(vec2): #optimization to loop over smaller vectors
         small, large = vec1, vec2
     else:
         small, large = vec2, vec1
@@ -163,8 +173,9 @@ def cosine_similarity(vec1, vec2):
 
     return dotproduct/(a_modulus * b_modulus)
 
+#finds and ranks documents relevant
 def execute_vsm_query(query_text, tfidf_vectors, vocabulary, idf, filenames, alpha=0.005):
-    querytokens = preprocess_query(query_text)
+    querytokens = preprocessquery(query_text)
     if querytokens is None:
         return []
     
@@ -175,6 +186,7 @@ def execute_vsm_query(query_text, tfidf_vectors, vocabulary, idf, filenames, alp
     if not query_vector:
         return []
 
+    # only bother scoring docs that share at least one term with the query
     candidate_docs = set()
     for doc_id, doc_vector in enumerate(tfidf_vectors):
         for term in query_vector:
